@@ -2,9 +2,9 @@
 import pandas as pd
 from surprise import Reader, Dataset, SVD, dump
 import os
-from collections import Counter
+from collections import Counter # [수정] Counter import 확인 (이미 있음)
 from geopy.distance import geodesic
-import math
+import math # [수정] math import 확인 (이미 있음)
 import traceback
 from typing import List, Dict
 
@@ -106,9 +106,16 @@ def get_recommendations_logic_api(
     if not data_loaded_successfully or algo is None:
         return {"error": "추천 시스템이 준비되지 않았습니다."}
     
-    visited_items = {item['placeId'] for item in history}
-    not_visited_items = [item_id for item_id in all_items_global if item_id not in visited_items]
-    predictions = [algo.predict(user_id, item_id) for item_id in not_visited_items]
+    # --- [수정 1] 방문 횟수를 세는 Counter 추가 (former_engine.py 로직 복원) ---
+    user_visits = Counter(item['placeId'] for item in history)
+    
+    # --- [수정 2] 'not_visited_items' 대신 'all_items_global' 사용 (former_engine.py 로직 복원) ---
+    # visited_items = {item['placeId'] for item in history} # <- 삭제
+    # not_visited_items = [item_id for item_id in all_items_global if item_id not in visited_items] # <- 삭제
+    
+    # 모든 아이템에 대해 예측을 수행합니다.
+    predictions = [algo.predict(user_id, item_id) for item_id in all_items_global]
+    # --------------------------------------------------------------------
 
     recommendation_data = []
     for pred in predictions:
@@ -130,8 +137,14 @@ def get_recommendations_logic_api(
         if purpose in item_tags:
             category_score = SCORE_CATEGORY_MATCH
 
-        # 3. 방문 기록 점수 계산 (현재 로직에서는 0)
-        visit_score = 0 
+        # --- [수정 3] 'visit_score' 계산 로직 복원 (former_engine.py 로직) ---
+        # 3. 방문 기록 점수 계산
+        # visit_score = 0 # <- 삭제
+        
+        visit_count = user_visits.get(item_id, 0)
+        # log1p(x)는 log(1+x)와 같으며, 방문 횟수가 0일 때 log(1)=0을 반환합니다.
+        visit_score = SCALE_VISIT * math.log1p(visit_count)
+        # ------------------------------------------------------------------
 
         # 4. 최종 점수 계산
         total_score = pred.est + distance_score + category_score + visit_score
